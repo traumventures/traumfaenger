@@ -1,6 +1,6 @@
 {
     "name": "@traumfaenger/client",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Records AI provider traffic (fetch, SSE, WebSocket) and streams it to traumfaenger; typed query client.",
     "license": "UNLICENSED",
     "type": "module",

@@ -184,7 +184,7 @@ impl Store {
         let processed: i64 = connection
             .query_row(
                 "SELECT last_seq FROM projection_checkpoints WHERE projection = ?",
-                [format!("calls@{PARSER_VERSION}")],
+                [self.checkpoint_name()],
                 |row| row.get(0),
             )
             .unwrap_or(0);

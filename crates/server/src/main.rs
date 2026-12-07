@@ -131,7 +131,12 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     if config.ingest_token.is_none() {
         tracing::warn!("authentication is disabled (TRAUMFAENGER_AUTH=disabled); bind to a private interface only");
     }
-    let store = Arc::new(Store::open(&config.database, config.memory_limit.as_deref())?);
+    let store = Arc::new(
+        Store::open(&config.database, config.memory_limit.as_deref())?.with_credit_gateways(&config.credit_gateways),
+    );
+    if !config.credit_gateways.is_empty() {
+        tracing::info!(gateways = ?config.credit_gateways, "calls of these gateways are paid from plan credits");
+    }
 
     let ingest_listener = TcpListener::bind(config.ingest_addr).await?;
     let query_listener = TcpListener::bind(config.query_addr).await?;

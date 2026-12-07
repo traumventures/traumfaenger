@@ -2,7 +2,8 @@
 //!
 //! OpenRouter reports the charged amount per call (`usage.cost`), which then
 //! wins. Langdock and direct provider APIs report only tokens; their cost is
-//! computed here and marked `priced`. Rates are USD per million tokens. A
+//! computed here and marked `priced` (`credits` on a plan-credit gateway, see
+//! `CostSource`). Rates are USD per million tokens. A
 //! model without an entry gets no cost rather than a guessed one.
 
 use crate::Usage;
@@ -18,6 +19,12 @@ pub struct Price {
 
 /// Longest prefixes first where they overlap.
 pub const PRICES: &[Price] = &[
+    // Anthropic's own API, also used with plan credits (`CostSource::Credits`).
+    // List prices as OpenRouter passes them through (models API, read
+    // 2026-12-07); cache reads 0.05x (Haiku 0.1x), cache writes 1.25x.
+    Price { model: "claude-opus-5-5", input: 4.0, cached: 0.2, cache_write: 5.0, output: 20.0 },
+    Price { model: "claude-sonnet-5-5", input: 2.0, cached: 0.1, cache_write: 2.5, output: 10.0 },
+    Price { model: "claude-haiku-5-5", input: 0.1, cached: 0.01, cache_write: 0.125, output: 0.5 },
     // Langdock's Anthropic endpoint (support agent). Anthropic list prices;
     // cache reads 0.1x, 5-minute cache writes 1.25x of input.
     Price { model: "claude-sonnet-4-6", input: 3.0, cached: 0.3, cache_write: 3.75, output: 15.0 },

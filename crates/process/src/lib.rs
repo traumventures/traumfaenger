@@ -23,7 +23,7 @@ mod sse;
 use traumfaenger_api::{Direction, EndReason, StoredExchange, Transport};
 
 /// Bumped whenever processing changes its output, so stored results are rebuilt.
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 /// Identifies a [`Content`]: the first 16 bytes of the BLAKE3 hash of its text.
 pub type ContentHash = [u8; 16];
@@ -163,6 +163,10 @@ pub enum CostSource {
     Reported,
     /// Computed from usage and the price table in [`pricing`].
     Priced,
+    /// Priced like [`Self::Priced`], but paid from prepaid plan credits: the
+    /// gateway is one the server lists in `TRAUMFAENGER_CREDIT_GATEWAYS`, so
+    /// nothing was charged for the call. The list price is still recorded.
+    Credits,
     Unknown,
 }
 
@@ -171,6 +175,7 @@ impl CostSource {
         match self {
             Self::Reported => "reported",
             Self::Priced => "priced",
+            Self::Credits => "credits",
             Self::Unknown => "unknown",
         }
     }
@@ -274,6 +279,13 @@ impl Call {
         self.parts.iter().filter(|part| part.side == Side::Response && part.kind == PartKind::ToolCall)
     }
 
+    /// Marks a list-priced call as paid from plan credits (see
+    /// [`CostSource::Credits`]). A reported or unknown cost stays as it is.
+    pub fn paid_from_credits(&mut self) {
+        if self.cost_source == CostSource::Priced {
+            self.cost_source = CostSource::Credits;
+        }
+    }
     /// Whether this call starts an agent turn: the request ends with a user
     /// message. Calls that continue a turn end with tool results instead.
     pub fn starts_turn(&self) -> bool {

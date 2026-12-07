@@ -31,10 +31,6 @@ const COMPRESS_FROM: usize = 64;
 const CODEC_RAW: u8 = 0;
 const CODEC_ZSTD: u8 = 1;
 
-fn checkpoint_name() -> String {
-    format!("calls@{PARSER_VERSION}")
-}
-
 /// Content hash as stored: the 16 hash bytes as a little-endian HUGEINT.
 pub fn hash_value(hash: [u8; 16]) -> i128 {
     i128::from_le_bytes(hash)
@@ -83,21 +79,33 @@ pub struct Progress {
 }
 
 impl Store {
-    /// Drops the checkpoints of other parser versions, so processing starts
-    /// over. Returns whether it did (a full reprocessing is due).
+    /// The checkpoint of the current parser version and credit gateways: a
+    /// change of either starts processing over, so every call is priced the
+    /// same way.
+    pub(crate) fn checkpoint_name(&self) -> String {
+        if self.credit_gateways.is_empty() {
+            format!("calls@{PARSER_VERSION}")
+        } else {
+            format!("calls@{PARSER_VERSION}+credits={}", self.credit_gateways.join(","))
+        }
+    }
+
+    /// Drops the checkpoints of other parser versions or credit gateways, so
+    /// processing starts over. Returns whether it did (a full reprocessing is
+    /// due).
     pub fn prepare_processing(&self) -> Result<bool, StoreError> {
         let connection = self.write();
         let removed = connection.execute(
             "DELETE FROM projection_checkpoints WHERE projection LIKE 'calls@%' AND projection <> ?",
-            [checkpoint_name()],
+            [self.checkpoint_name()],
         )?;
         let current: i64 = connection.query_row(
             "SELECT count(*) FROM projection_checkpoints WHERE projection = ?",
-            [checkpoint_name()],
+            [self.checkpoint_name()],
             |row| row.get(0),
         )?;
         if current == 0 {
-            connection.execute("INSERT INTO projection_checkpoints VALUES (?, 0)", [checkpoint_name()])?;
+            connection.execute("INSERT INTO projection_checkpoints VALUES (?, 0)", [self.checkpoint_name()])?;
         }
         Ok(removed > 0)
     }
@@ -106,7 +114,7 @@ impl Store {
     /// Rows are replaced as their exchanges are reprocessed.
     pub fn restart_processing(&self) -> Result<(), StoreError> {
         self.write()
-            .execute("UPDATE projection_checkpoints SET last_seq = 0 WHERE projection = ?", [checkpoint_name()])?;
+            .execute("UPDATE projection_checkpoints SET last_seq = 0 WHERE projection = ?", [self.checkpoint_name()])?;
         Ok(())
     }
 
@@ -122,7 +130,10 @@ impl Store {
             .exchanges
             .into_iter()
             .filter_map(|(seq, exchange)| {
-                let call = process_guarded(&exchange)?;
+                let mut call = process_guarded(&exchange)?;
+                if self.credit_gateways.contains(&call.gateway) {
+                    call.paid_from_credits();
+                }
                 Some((seq, exchange, call))
             })
             .collect();
@@ -140,7 +151,7 @@ impl Store {
         if let Some(seq) = next {
             connection.execute(
                 "UPDATE projection_checkpoints SET last_seq = ? WHERE projection = ?",
-                duckdb::params![seq, checkpoint_name()],
+                duckdb::params![seq, self.checkpoint_name()],
             )?;
         }
         Ok(next)
@@ -149,7 +160,7 @@ impl Store {
     fn checkpoint_seq(&self) -> Result<i64, StoreError> {
         Ok(self.read().query_row(
             "SELECT last_seq FROM projection_checkpoints WHERE projection = ?",
-            [checkpoint_name()],
+            [self.checkpoint_name()],
             |row| row.get(0),
         )?)
     }
@@ -367,7 +378,7 @@ impl Store {
         }
         transaction.execute(
             "UPDATE projection_checkpoints SET last_seq = ? WHERE projection = ?",
-            duckdb::params![checkpoint, checkpoint_name()],
+            duckdb::params![checkpoint, self.checkpoint_name()],
         )?;
         transaction.commit()?;
         Ok(())

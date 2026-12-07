@@ -41,7 +41,7 @@ clients ──WS /v1/ingest──▶ raw log: raw_exchanges + raw_frames (append
 | APIs | OpenAI-style chat completions (OpenRouter, OpenAI, Langdock), Anthropic messages, Gemini `generateContent`, transcriptions, embeddings; plain or SSE |
 | Call | gateway (`openrouter`, `langdock`, …), upstream provider, requested and served model, outcome (`ok`, `rate_limited`, `client_error`, `provider_error`, `network_error`, `cancelled`, `incomplete`), finish reason, error |
 | Usage | input (including cached reads and cache writes), cached, cache write, output (including reasoning), reasoning |
-| Cost | `reported` when the gateway says what it charged (OpenRouter `usage.cost`), else `priced` from `crates/process/src/pricing.rs`, else `unknown`; split into input and output cost |
+| Cost | `reported` when the gateway says what it charged (OpenRouter `usage.cost`), else `priced` from `crates/process/src/pricing.rs` (`credits` instead on a gateway in `TRAUMFAENGER_CREDIT_GATEWAYS`: list price, paid from prepaid plan credits, nothing charged), else `unknown`; split into input and output cost |
 | Timing | latency; time to first output, from the first event that carries text, reasoning or a tool call (keep-alives and empty deltas do not count) |
 | Parts | every message part (`text`, `reasoning`, `tool_call`, `tool_result`, `tool_definitions`, `image`, …) with role and side; tool results are named after the call they answer and flagged on error |
 | Turns | a call whose request ends with a user message starts a turn; calls ending with tool results continue it |
@@ -224,7 +224,7 @@ All responses are JSON and need `Authorization: Bearer $TRAUMFAENGER_QUERY_TOKEN
 
 | Source | Dimensions | Metrics |
 |---|---|---|
-| `calls` | `call_id`, `service`, `operation`, `session_id`, `gateway`, `provider`, `model`, `model_requested`, `api`, `outcome`, `finish_reason`, `transport`, `stream`, `turn_start`, `status`, `cost_source`, `parse_status`, `parse_reason`, `metadata.<key>` | `calls`, `failed_calls`, `error_rate`, `rate_limited_calls`, `sessions`, `turns`, `agent_turns`, `input_tokens`, `cached_tokens`, `cache_write_tokens`, `uncached_input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_hit_rate`, `cost_usd`, `input_cost_usd`, `output_cost_usd`, `avg_cost_usd`, `unpriced_calls`, `latency_ms_{avg,p50,p95,p99,max}`, `ttft_ms_{avg,p50,p95,p99}`, `output_tokens_per_second`, `tool_calls`, `request_bytes`, `response_bytes`, `first_call`, `last_call` |
+| `calls` | `call_id`, `service`, `operation`, `session_id`, `gateway`, `provider`, `model`, `model_requested`, `api`, `outcome`, `finish_reason`, `transport`, `stream`, `turn_start`, `status`, `cost_source`, `parse_status`, `parse_reason`, `metadata.<key>` | `calls`, `failed_calls`, `error_rate`, `rate_limited_calls`, `sessions`, `turns`, `agent_turns`, `input_tokens`, `cached_tokens`, `cache_write_tokens`, `uncached_input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_hit_rate`, `cost_usd`, `billed_cost_usd` (without `credits`), `credits_cost_usd`, `input_cost_usd`, `output_cost_usd`, `avg_cost_usd`, `unpriced_calls`, `latency_ms_{avg,p50,p95,p99,max}`, `ttft_ms_{avg,p50,p95,p99}`, `output_tokens_per_second`, `tool_calls`, `request_bytes`, `response_bytes`, `first_call`, `last_call` |
 | `tools` | `tool`, `call_id`, `result_call_id`, `service`, `operation`, `session_id`, `model`, `provider`, `result` (`ok`, `error`, `unanswered`) | `tool_calls`, `answered`, `failed`, `error_rate`, `gap_ms_{p50,p95,max}`, `arguments_bytes`, `result_bytes`, `sessions` |
 | `parts` | `side`, `role`, `kind`, `tool`, `call_id`, `service`, `operation`, `session_id`, `gateway`, `provider`, `model`, `outcome`, `metadata.<key>` | `parts`, `bytes`, `distinct_contents`, `allocated_cost_usd`, `allocated_tokens`, `calls` |
 
@@ -275,6 +275,7 @@ Docker: `rg.fr-par.scw.cloud/traumventures/traumfaenger/traumfaenger:<version>`,
 | `TRAUMFAENGER_AUTH` | `required` | Set `disabled` to run without tokens, for local development only |
 | `TRAUMFAENGER_RETENTION_DAYS` | unset (keep) | Delete raw records this many days after receipt, but only once they are processed. Processed calls and contents stay |
 | `TRAUMFAENGER_MEMORY_LIMIT` | DuckDB default | DuckDB `memory_limit`, e.g. `512MB` |
+| `TRAUMFAENGER_CREDIT_GATEWAYS` | unset | Comma-separated gateways (`anthropic`) reached only with prepaid plan credits: their list-priced calls get cost source `credits`. Changing the list reprocesses the raw log |
 | `RUST_LOG` | `info` | Log filter |
 
 **Operating notes:**
