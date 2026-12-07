@@ -2777,7 +2777,7 @@ dependencies = [
 
 [[package]]
 name = "traumfaenger-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2787,7 +2787,7 @@ dependencies = [
 
 [[package]]
 name = "traumfaenger-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "bytes",
@@ -2809,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "traumfaenger-process"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "traumfaenger-rig"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "bytes",
@@ -2837,7 +2837,7 @@ dependencies = [
 
 [[package]]
 name = "traumfaenger-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",

@@ -209,6 +209,9 @@ pub struct Store {
     /// Owns the temp staging tables, so all writes go through it.
     writer: Mutex<Connection>,
     reader: Mutex<Connection>,
+    /// Gateways whose list-priced calls are paid from plan credits
+    /// (`CostSource::Credits`), sorted.
+    pub(crate) credit_gateways: Vec<String>,
 }
 
 impl Store {
@@ -234,7 +237,17 @@ impl Store {
              data VARCHAR);"
         ))?;
         let reader = connection.try_clone()?;
-        Ok(Self { writer: Mutex::new(connection), reader: Mutex::new(reader) })
+        Ok(Self { writer: Mutex::new(connection), reader: Mutex::new(reader), credit_gateways: Vec::new() })
+    }
+
+    /// Prices the calls of these gateways as paid from plan credits; see
+    /// `TRAUMFAENGER_CREDIT_GATEWAYS`. Set before processing starts.
+    pub fn with_credit_gateways(mut self, gateways: &[String]) -> Self {
+        let mut gateways = gateways.to_vec();
+        gateways.sort();
+        gateways.dedup();
+        self.credit_gateways = gateways;
+        self
     }
 
     pub(crate) fn write(&self) -> MutexGuard<'_, Connection> {

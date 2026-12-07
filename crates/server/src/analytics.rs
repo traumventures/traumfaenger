@@ -73,6 +73,8 @@ const SOURCES: &[Source] = &[
             ("total_tokens", "sum(coalesce(c.input_tokens, 0) + coalesce(c.output_tokens, 0))"),
             ("cache_hit_rate", "sum(c.cached_tokens) / nullif(sum(c.input_tokens), 0)"),
             ("cost_usd", "sum(c.cost_usd)"),
+            ("billed_cost_usd", "sum(c.cost_usd) FILTER (WHERE c.cost_source <> 'credits')"),
+            ("credits_cost_usd", "sum(c.cost_usd) FILTER (WHERE c.cost_source = 'credits')"),
             ("input_cost_usd", "sum(c.input_cost_usd)"),
             ("output_cost_usd", "sum(c.output_cost_usd)"),
             ("avg_cost_usd", "avg(c.cost_usd)"),

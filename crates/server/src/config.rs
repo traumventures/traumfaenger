@@ -15,6 +15,9 @@ pub struct Config {
     pub query_token: Option<String>,
     /// Delete raw records this many days after receipt. `None` keeps them.
     pub retention_days: Option<u32>,
+    /// Gateways (`anthropic`, …) reached only with prepaid plan credits:
+    /// their list-priced calls are marked `credits` instead of `priced`.
+    pub credit_gateways: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -88,6 +91,15 @@ impl Config {
 
         Ok(Self {
             retention_days,
+            credit_gateways: lookup("TRAUMFAENGER_CREDIT_GATEWAYS")
+                .map(|value| {
+                    value
+                        .split(',')
+                        .map(|gateway| gateway.trim().to_ascii_lowercase())
+                        .filter(|gateway| !gateway.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
             database: lookup("TRAUMFAENGER_DATABASE").unwrap_or_else(|| "traumfaenger.duckdb".to_owned()),
             memory_limit: lookup("TRAUMFAENGER_MEMORY_LIMIT"),
             ingest_addr,

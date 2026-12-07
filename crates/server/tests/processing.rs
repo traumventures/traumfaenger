@@ -219,6 +219,42 @@ fn reprocessing_replaces_rows_and_sweeps() {
     assert_eq!(store.sweep_contents().unwrap(), 0);
 }
 
+/// A call to Anthropic's own API on a plan-credit gateway keeps its list
+/// price, labeled `credits` and left out of the billed cost.
+#[test]
+fn plan_credit_calls_are_priced_but_not_billed() {
+    let store = Store::open(":memory:", None).unwrap().with_credit_gateways(&["anthropic".to_owned()]);
+    let mut exchanges = conversation();
+    let mut credits = exchange(
+        "a1",
+        "2026-10-09T12:00:00Z",
+        json!([{ "role": "user", "content": "Summarize." }]),
+        json!({
+            "model": "claude-haiku-5-5",
+            "choices": [{ "index": 0, "finish_reason": "stop", "message": { "role": "assistant", "content": "Done." } }],
+            "usage": { "prompt_tokens": 1_000_000, "completion_tokens": 100_000 },
+        }),
+        json!({ "operation": "summary", "session_id": null, "url": "https://api.anthropic.com/v1/chat/completions" }),
+    );
+    credits.metadata = None;
+    exchanges.push(credits);
+    store.insert(&exchanges, Utc::now()).unwrap();
+    store.prepare_processing().unwrap();
+    while !store.process_batch(projection::BATCH).unwrap().caught_up {}
+
+    let rows = analytics(&store, "calls", "metrics=calls,cost_usd&group_by=gateway,cost_source&order=calls");
+    let credit = rows.iter().find(|row| row["gateway"] == "anthropic").unwrap();
+    assert_eq!(credit["cost_source"], "credits");
+    // 1M input x 0.10 + 100k output x 0.50 USD per million (Claude Haiku 5.5).
+    assert!((credit["cost_usd"].as_f64().unwrap() - 0.15).abs() < 1e-12);
+    let totals = &analytics(&store, "calls", "metrics=cost_usd,billed_cost_usd,credits_cost_usd")[0];
+    let total = totals["cost_usd"].as_f64().unwrap();
+    assert!((totals["credits_cost_usd"].as_f64().unwrap() - 0.15).abs() < 1e-12);
+    assert!((totals["billed_cost_usd"].as_f64().unwrap() - (total - 0.15)).abs() < 1e-12);
+    let status = store.processing_status().unwrap();
+    assert_eq!(status.processed_seq, status.latest_seq);
+}
+
 #[tokio::test]
 async fn query_api_requires_the_query_token() {
     let store = std::sync::Arc::new(processed_store());
